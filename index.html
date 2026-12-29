@@ -6,6 +6,20 @@
 <link rel="apple-touch-icon" href="logo-180.png">
 <link rel="icon" href="logo-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* auto-update: โหลดใหม่เมื่อเว็บมีเวอร์ชันใหม่ */
+async function update(){
+ try{
+  const r=await fetch(location.pathname+"?t="+Date.now(),{method:"HEAD",cache:"no-store"});
+  const m=Date.parse(r.headers.get("last-modified"));
+  if(!r.ok||!(m>Date.parse(document.lastModified)+2000))return;
+  if(typeof cart!=="undefined"&&Object.keys(cart).length)return;
+  if(sessionStorage.getItem("up")==m)return;
+  sessionStorage.setItem("up",m);location.replace(location.pathname+"?v="+m);
+ }catch(e){}
+}
+addEventListener("load",update);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)update()});
+</script>
 <title>กระดกชา วาวี</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="หน้าร้านขายชากระดกชา วาวี เลือกชา ใส่ตะกร้า และคัดลอกสรุปออเดอร์ Tea shop storefront.">
