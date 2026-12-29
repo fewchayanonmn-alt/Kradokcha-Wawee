@@ -1,0 +1,90 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>บัญชีน้ำผลไม้</title>
+<link rel="manifest" href="juice.webmanifest"><link rel="apple-touch-icon" href="juice-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="น้ำผลไม้">
+<style>
+:root{--bg:#fff7ed;--surface:#fff;--ink:#3b2a1a;--muted:#806c58;--line:#f0dcc4;--accent:#c2500a;--in:#2f7d32;--out:#c0392b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:16px 0 32px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:22px;color:var(--accent)}
+input,button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;min-width:0;width:100%}
+input[type=file]{font-size:14px}
+button.main,button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sum .card{padding:8px;gap:0}
+label{display:flex;flex-direction:column;font-size:14px}
+small{color:var(--muted)}.in{color:var(--in)}.out{color:var(--out)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px}.item button{width:auto;flex:none}.item div{min-width:0;overflow-wrap:anywhere}
+</style></head><body><main>
+<h1>บัญชีน้ำผลไม้</h1>
+<form id="f" class="card">
+<div class="two"><button type="button" id="kIn" class="on">รายรับ</button><button type="button" id="kOut">รายจ่าย</button></div>
+<label>จำนวนเงิน (บาท)<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+<label>หมวด<input id="cat" list="cats" maxlength="60" required></label><datalist id="cats"></datalist>
+<label>วันที่<input id="date" type="date" required></label>
+<label>หมายเหตุ<input id="note" maxlength="200"></label>
+<button class="main">บันทึก</button>
+<small id="msg" role="status"></small>
+</form>
+<small>ยอดวันนี้</small>
+<div class="sum" id="day"></div>
+<label>เดือน<input id="month" type="month"></label>
+<div class="sum" id="total"></div>
+<div id="list" class="card"></div>
+<div class="card"><button id="csv">ส่งออกตาราง (เปิดใน Excel)</button><button id="backup">สำรองข้อมูล</button>
+<label>กู้คืนจากไฟล์สำรอง<input id="restore" type="file" accept=".json,application/json"></label>
+<small>ข้อมูลเก็บในเครื่องนี้เท่านั้น ควรสำรองข้อมูลเป็นประจำ</small></div>
+</main>
+<script>
+const $=i=>document.getElementById(i),KEY="juice-ledger";
+const today=()=>new Date().toLocaleDateString("en-CA");
+const baht=n=>"฿"+Number(n).toLocaleString("th-TH",{maximumFractionDigits:2});
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const valid=x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&(x.kind==="in"||x.kind==="out")&&x.amount>0&&Number.isFinite(x.amount)&&typeof x.cat==="string"&&typeof x.note==="string"&&typeof x.id==="string";
+let rows=[],kind="in",broken=false;
+function load(){try{const r=JSON.parse(localStorage.getItem(KEY)||"[]");if(!Array.isArray(r))throw 0;rows=r.filter(valid);broken=false}catch(e){broken=true}}
+function save(next){
+ if(broken){$("msg").textContent="อ่านข้อมูลเดิมไม่ได้ จึงยังไม่บันทึกทับ";return false}
+ try{localStorage.setItem(KEY,JSON.stringify(next));rows=next;return true}catch(e){$("msg").textContent="บันทึกไม่สำเร็จ ตรวจพื้นที่เครื่องหรือปิดโหมดส่วนตัว";return false}
+}
+function setKind(k){kind=k;$("kIn").className=k==="in"?"on":"";$("kOut").className=k==="out"?"on":"";
+ $("cats").replaceChildren(...(k==="in"?["ขายหน้าร้าน","ขายส่ง","ขายออนไลน์"]:["ผลไม้","ขวดและแก้ว","น้ำแข็ง","น้ำตาล","ค่าจ้าง","ค่าเช่าและน้ำไฟ"]).map(v=>new Option(v,v)))}
+function boxes(id,list){
+ const s=k=>list.filter(x=>x.kind===k).reduce((a,x)=>a+x.amount,0),a=s("in"),b=s("out");
+ $(id).replaceChildren(...[["รายรับ",a,"in"],["รายจ่าย",b,"out"],["กำไร",a-b,a<b?"out":""]].map(([t,v,c])=>{const d=el("div",null,"card");d.append(el("small",t),el("b",baht(v),c));return d}));
+}
+const inMonth=()=>rows.filter(x=>x.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date));
+function draw(){
+ if(broken)$("msg").textContent="อ่านข้อมูลเดิมไม่ได้";
+ boxes("day",rows.filter(x=>x.date===today()));const m=inMonth();boxes("total",m);
+ $("list").replaceChildren(...(m.length?m.map(x=>{const d=el("div",null,"item"),t=el("div"),b=el("button","ลบ");
+  t.append(el("b",(x.kind==="in"?"+":"−")+baht(x.amount),x.kind),el("div",x.cat+(x.note?" · "+x.note:"")),el("small",x.date));
+  b.type="button";b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="ยืนยันลบ";return}if(save(rows.filter(y=>y.id!==x.id)))draw()};
+  d.append(t,b);return d}):[el("small","เดือนนี้ยังไม่มีรายการ")]));
+}
+function download(name,text,type){const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+$("kIn").onclick=()=>setKind("in");$("kOut").onclick=()=>setKind("out");
+$("f").onsubmit=e=>{e.preventDefault();
+ const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,date:$("date").value,amount:Number($("amount").value),cat:$("cat").value.trim(),note:$("note").value.trim()};
+ if(!valid(x)||!x.cat){$("msg").textContent="กรอกจำนวนเงิน หมวด และวันที่ให้ครบ";return}
+ load();if(!save([...rows,x]))return;
+ $("month").value=x.date.slice(0,7);$("amount").value=$("cat").value=$("note").value="";$("msg").textContent="บันทึกแล้ว "+baht(x.amount);draw();
+};
+$("month").onchange=draw;
+$("csv").onclick=()=>{const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+ download(`juice-${$("month").value}.csv`,"\ufeff"+[["วันที่","ประเภท","หมวด","หมายเหตุ","จำนวนเงิน"],...inMonth().map(x=>[x.date,x.kind==="in"?"รายรับ":"รายจ่าย",x.cat,x.note,x.amount])].map(r=>r.map(q).join(",")).join("\r\n"),"text/csv;charset=utf-8")};
+$("backup").onclick=()=>download(`juice-backup-${today()}.json`,JSON.stringify(rows),"application/json");
+$("restore").onchange=async()=>{const f=$("restore").files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d.every(valid))throw 0;load();
+  const ids=new Set(rows.map(x=>x.id)),add=d.filter(x=>!ids.has(x.id));
+  if(save([...rows,...add])){draw();$("msg").textContent=`กู้คืนแล้ว เพิ่ม ${add.length} รายการ`}}
+ catch(e){$("msg").textContent="ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอป"}
+ $("restore").value="";};
+load();setKind("in");$("date").value=today();$("month").value=today().slice(0,7);draw();
+// อัปเดตแอปเองเมื่อมีเวอร์ชันใหม่
+if(location.protocol.startsWith("http"))fetch(location.pathname,{method:"HEAD",cache:"no-store"}).then(r=>{const n=Date.parse(r.headers.get("last-modified")),o=Date.parse(document.lastModified);
+ if(n-o>60000&&!sessionStorage.getItem("u"+n)){sessionStorage.setItem("u"+n,1);location.replace(location.pathname+"?v="+n)}}).catch(()=>{});
+</script></body></html>
