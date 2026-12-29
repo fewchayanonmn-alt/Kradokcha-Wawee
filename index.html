@@ -44,7 +44,7 @@ small{color:var(--muted)}
 <script>
 const $=id=>document.getElementById(id);
 function el(t,text,p){const e=document.createElement(t);if(text!=null)e.textContent=text;Object.assign(e,p);return e}
-const TEA=[["ชาผู่เอ๋อ","ชาผู่เอ๋อ","ใบชา 100 กรัม",280,"#5a2f22"],["ชาแดง","ชาแดง","ใบชา 100 กรัม",180,"#a63a24"],["ชาขาว","ชาขาว","ใบชา 50 กรัม",350,"#9a9a82"],["ชาอูหลง","ชาอูหลง","ใบชา 100 กรัม",250,"#b08a2e"]];
+const TEA=[["ชาผู่เอ๋อ","ชาผู่เอ๋อ","1 กล่อง 10 ซอง (ซองละ 2 กรัม)",280,"#5a2f22"],["ชาแดง","ชาแดง","1 กล่อง 10 ซอง (ซองละ 2 กรัม)",180,"#a63a24"],["ชาขาว","ชาขาว","1 กล่อง 10 ซอง (ซองละ 2 กรัม)",350,"#9a9a82"],["ชาอูหลง","ชาอูหลง","1 กล่อง 10 ซอง (ซองละ 2 กรัม)",250,"#b08a2e"]];
 const cart={};
 const baht=n=>"฿"+n.toLocaleString("th-TH");
 const tin=c=>`<svg width="72" height="84" viewBox="0 0 72 84" aria-hidden="true"><rect x="14" y="4" width="44" height="12" rx="3" fill="${c}"/><rect x="8" y="14" width="56" height="66" rx="10" fill="${c}"/><rect x="16" y="32" width="40" height="30" rx="4" fill="#fbfdf9"/><path d="M36 56c-12-4-9-17 8-19 2 12-1 18-8 19z" fill="${c}"/></svg>`;
