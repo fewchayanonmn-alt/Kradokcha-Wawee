@@ -24,6 +24,7 @@ small{color:var(--muted)}.in{color:var(--in)}.out{color:var(--out)}
 <form id="f" class="card">
 <div class="two"><button type="button" id="kIn" class="on">รายรับ</button><button type="button" id="kOut">รายจ่าย</button></div>
 <label>จำนวนเงิน (บาท)<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+<div id="payBox" class="two"><button type="button">เงินสด</button><button type="button">เงินโอน</button></div>
 <label id="qtyBox">จำนวนขวด<input id="qty" type="number" inputmode="numeric" min="1" step="1"></label>
 <div id="catBox" hidden style="display:flex;flex-direction:column;gap:8px"><div class="two" id="chips"></div>
 <label>หมวด (แตะปุ่มด้านบน หรือพิมพ์เอง)<input id="cat" maxlength="60"></label></div>
@@ -34,9 +35,11 @@ small{color:var(--muted)}.in{color:var(--in)}.out{color:var(--out)}
 </form>
 <small id="dayQty">ยอดวันนี้</small>
 <div class="sum" id="day"></div>
+<div class="card" id="dayPay"></div>
 <label>เดือน<input id="month" type="month"></label>
 <small id="monthQty"></small>
 <div class="sum" id="total"></div>
+<div class="card" id="monthPay"></div>
 <div id="by" class="card"></div>
 <div id="list" class="card"></div>
 <div class="card"><button id="csv">ส่งออกตาราง (เปิดใน Excel)</button><button id="backup">สำรองข้อมูล</button>
@@ -64,37 +67,42 @@ function save(next){
 }
 function setKind(k){kind=k;$("kIn").className=k==="in"?"on":"";$("kOut").className=k==="out"?"on":"";
  $("cat").value="";$("qty").value="";
- $("qtyBox").hidden=k!=="in";$("catBox").hidden=k!=="out";$("cat").required=k==="out";$("qty").disabled=k!=="in";
+ $("qtyBox").hidden=$("payBox").hidden=k!=="in";setPay("");$("catBox").hidden=k!=="out";$("cat").required=k==="out";$("qty").disabled=k!=="in";
  $("chips").replaceChildren(...OUT.map(v=>{const c=el("button",v);c.type="button";c.onclick=()=>{$("cat").value=v;mark()};return c}));}
+let pay="";
+function setPay(v){pay=v;for(const b of $("payBox").children)b.className=b.textContent===v?"on":""}
+for(const b of $("payBox").children)b.onclick=()=>setPay(b.textContent);
 function mark(){for(const c of $("chips").children)c.className=c.textContent===$("cat").value?"on":""}
 function boxes(id,list){
  const s=k=>list.filter(x=>x.kind===k).reduce((a,x)=>a+x.amount,0),a=s("in"),b=s("out");
  $(id).replaceChildren(...[["รายรับ",a,"in"],["รายจ่าย",b,"out"],["กำไร",a-b,a<b?"out":""]].map(([t,v,c])=>{const d=el("div",null,"card");d.append(el("small",t),el("b",baht(v),c));return d}));
 }
 const bottles=list=>list.reduce((a,x)=>a+(x.kind==="in"&&x.qty||0),0).toLocaleString("th-TH")+" ขวด";
+const pays=list=>["เงินสด","เงินโอน"].map(p=>p+" "+baht(list.reduce((a,x)=>a+(x.kind==="in"&&x.cat===p?x.amount:0),0))).join(" · ");
 const inMonth=()=>rows.filter(x=>x.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date));
 function draw(){
  if(broken)$("msg").textContent="อ่านข้อมูลเดิมไม่ได้";
- const t0=rows.filter(x=>x.date===today());boxes("day",t0);$("dayQty").textContent="ยอดวันนี้ · ขายได้ "+bottles(t0);const m=inMonth();boxes("total",m);$("monthQty").textContent="เดือนนี้ขายได้ "+bottles(m);
+ const t0=rows.filter(x=>x.date===today());boxes("day",t0);$("dayQty").textContent="ยอดวันนี้ · ขายได้ "+bottles(t0);$("dayPay").textContent=pays(t0);const m=inMonth();boxes("total",m);$("monthQty").textContent="เดือนนี้ขายได้ "+bottles(m);$("monthPay").textContent=pays(m);
  const sums=new Map(OUT.map(c=>[c,0]));for(const x of m)if(x.kind==="out")sums.set(x.cat,(sums.get(x.cat)||0)+x.amount);
  $("by").replaceChildren(el("b","รายจ่ายเดือนนี้ แยกตามหมวด"),...[...sums].map(([c,v])=>{const d=el("div",null,"item");d.append(el("div",c),el("b",baht(v),v?"out":""));return d}));
  $("list").replaceChildren(...(m.length?m.map(x=>{const d=el("div",null,"item"),t=el("div"),b=el("button","ลบ");
-  t.append(el("b",(x.kind==="in"?"+":"−")+baht(x.amount),x.kind),el("div",[x.kind==="in"&&x.qty?x.qty+" ขวด":x.cat,x.note].filter(Boolean).join(" · ")),el("small",x.date+(x.by?" · "+x.by.split("@")[0]:"")));
+  t.append(el("b",(x.kind==="in"?"+":"−")+baht(x.amount),x.kind),el("div",[x.cat,x.kind==="in"&&x.qty?x.qty+" ขวด":"",x.note].filter(Boolean).join(" · ")),el("small",x.date+(x.by?" · "+x.by.split("@")[0]:"")));
   b.type="button";b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="ยืนยันลบ";return}b.disabled=true;if(await del(x.id))draw();b.disabled=false};
   d.append(t,b);return d}):[el("small","เดือนนี้ยังไม่มีรายการ")]));
 }
 function download(name,text,type){const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 $("kIn").onclick=()=>setKind("in");$("kOut").onclick=()=>setKind("out");$("cat").oninput=mark;
 $("f").onsubmit=async e=>{e.preventDefault();
- const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,date:$("date").value,amount:Number($("amount").value),cat:kind==="out"?$("cat").value.trim():"",note:$("note").value.trim()};
+ const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,date:$("date").value,amount:Number($("amount").value),cat:kind==="out"?$("cat").value.trim():pay,note:$("note").value.trim()};
  if(kind==="in"&&$("qty").value)x.qty=Number($("qty").value);
+ if(kind==="in"&&!pay){$("msg").textContent="เลือกเงินสดหรือเงินโอนก่อนบันทึก";return}
  if(!valid(x)||kind==="out"&&!x.cat){$("msg").textContent="กรอกข้อมูลให้ครบ";return}
  const btn=$("f").querySelector(".main");btn.disabled=true;const ok=await add([x]);btn.disabled=false;if(!ok)return;
- $("month").value=x.date.slice(0,7);$("amount").value=$("qty").value=$("cat").value=$("note").value="";mark();$("msg").textContent="บันทึกแล้ว "+baht(x.amount);draw();
+ $("month").value=x.date.slice(0,7);$("amount").value=$("qty").value=$("cat").value=$("note").value="";mark();setPay("");$("msg").textContent="บันทึกแล้ว "+baht(x.amount);draw();
 };
 $("month").onchange=draw;
 $("csv").onclick=()=>{const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
- download(`juice-${$("month").value}.csv`,"\ufeff"+[["วันที่","ประเภท","หมวด","จำนวนขวด","หมายเหตุ","จำนวนเงิน"],...inMonth().map(x=>[x.date,x.kind==="in"?"รายรับ":"รายจ่าย",x.cat,x.qty||"",x.note,x.amount])].map(r=>r.map(q).join(",")).join("\r\n"),"text/csv;charset=utf-8")};
+ download(`juice-${$("month").value}.csv`,"\ufeff"+[["วันที่","ประเภท","หมวด/วิธีรับเงิน","จำนวนขวด","หมายเหตุ","จำนวนเงิน"],...inMonth().map(x=>[x.date,x.kind==="in"?"รายรับ":"รายจ่าย",x.cat,x.qty||"",x.note,x.amount])].map(r=>r.map(q).join(",")).join("\r\n"),"text/csv;charset=utf-8")};
 $("backup").onclick=()=>download(`juice-backup-${today()}.json`,JSON.stringify(rows),"application/json");
 $("restore").onchange=async()=>{const f=$("restore").files[0];if(!f)return;
  try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d.every(valid))throw 0;
