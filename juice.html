@@ -24,7 +24,7 @@ small{color:var(--muted)}.in{color:var(--in)}.out{color:var(--out)}
 <form id="f" class="card">
 <div class="two"><button type="button" id="kIn" class="on">รายรับ</button><button type="button" id="kOut">รายจ่าย</button></div>
 <label>จำนวนเงิน (บาท)<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
-<div id="payBox" class="two"><button type="button">เงินสด</button><button type="button">เงินโอน</button></div>
+<div id="payBox" class="two" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button type="button">เงินสด</button><button type="button">เงินโอน</button><button type="button">อื่นๆ</button></div>
 <label id="qtyBox">จำนวนขวด<input id="qty" type="number" inputmode="numeric" min="1" step="1"></label>
 <div id="catBox" hidden style="display:flex;flex-direction:column;gap:8px"><div class="two" id="chips"></div>
 <label>หมวด (แตะปุ่มด้านบน หรือพิมพ์เอง)<input id="cat" maxlength="60"></label></div>
@@ -78,7 +78,7 @@ function boxes(id,list){
  $(id).replaceChildren(...[["รายรับ",a,"in"],["รายจ่าย",b,"out"],["กำไร",a-b,a<b?"out":""]].map(([t,v,c])=>{const d=el("div",null,"card");d.append(el("small",t),el("b",baht(v),c));return d}));
 }
 const bottles=list=>list.reduce((a,x)=>a+(x.kind==="in"&&x.qty||0),0).toLocaleString("th-TH")+" ขวด";
-const pays=list=>["เงินสด","เงินโอน"].map(p=>p+" "+baht(list.reduce((a,x)=>a+(x.kind==="in"&&x.cat===p?x.amount:0),0))).join(" · ");
+const pays=list=>["เงินสด","เงินโอน","อื่นๆ"].map(p=>p+" "+baht(list.reduce((a,x)=>a+(x.kind==="in"&&x.cat===p?x.amount:0),0))).join(" · ");
 const inMonth=()=>rows.filter(x=>x.date.startsWith($("month").value)).sort((a,b)=>b.date.localeCompare(a.date));
 function draw(){
  if(broken)$("msg").textContent="อ่านข้อมูลเดิมไม่ได้";
@@ -95,7 +95,7 @@ $("kIn").onclick=()=>setKind("in");$("kOut").onclick=()=>setKind("out");$("cat")
 $("f").onsubmit=async e=>{e.preventDefault();
  const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,date:$("date").value,amount:Number($("amount").value),cat:kind==="out"?$("cat").value.trim():pay,note:$("note").value.trim()};
  if(kind==="in"&&$("qty").value)x.qty=Number($("qty").value);
- if(kind==="in"&&!pay){$("msg").textContent="เลือกเงินสดหรือเงินโอนก่อนบันทึก";return}
+ if(kind==="in"&&!pay){$("msg").textContent="เลือกเงินสด เงินโอน หรืออื่นๆ ก่อนบันทึก";return}
  if(!valid(x)||kind==="out"&&!x.cat){$("msg").textContent="กรอกข้อมูลให้ครบ";return}
  const btn=$("f").querySelector(".main");btn.disabled=true;const ok=await add([x]);btn.disabled=false;if(!ok)return;
  $("month").value=x.date.slice(0,7);$("amount").value=$("qty").value=$("cat").value=$("note").value="";mark();setPay("");$("msg").textContent="บันทึกแล้ว "+baht(x.amount);draw();
