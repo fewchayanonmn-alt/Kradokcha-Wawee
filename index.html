@@ -76,7 +76,7 @@ a{color:var(--accent)}a.btn{display:block;text-align:center;background:var(--acc
 <div id="pay" class="box" style="align-items:center;text-align:center" hidden><h2>ชำระเงินด้วยพร้อมเพย์</h2><img id="qr" alt="QR พร้อมเพย์" width="220" height="220"><b id="amt"></b><div>พร้อมเพย์ 091-851-8329</div><small>แคปหน้าจอ แล้วเปิดรูปจากแอปธนาคาร ตรวจชื่อผู้รับก่อนโอน ยอดนี้ยังไม่รวมค่าส่ง เสร็จแล้วส่งสลิปพร้อมใบสั่งซื้อให้ร้าน</small></div>
 <input id="name" placeholder="ชื่อผู้รับ" aria-label="ชื่อผู้รับ"><input id="tel" type="tel" placeholder="เบอร์โทร" aria-label="เบอร์โทร">
 <textarea id="addr" rows="3" placeholder="ที่อยู่จัดส่ง" aria-label="ที่อยู่จัดส่ง"></textarea>
-<button id="copy" class="main">สั่งซื้อเลย</button><a id="toLine" class="btn" href="https://line.me/ti/p/~fewchayanon7" target="_blank" rel="noopener" hidden>เปิด LINE ร้าน แล้ววางใบสั่งซื้อ</a><small id="msg" role="status">กดสั่งซื้อ แล้ววางใบสั่งซื้อส่งใน LINE ร้าน ยังไม่รวมค่าจัดส่ง</small>
+<button id="copy" class="main">สั่งซื้อเลย</button><a id="toLine" class="btn" href="https://line.me/ti/p/~fewchayanon7" target="_blank" rel="noopener" hidden>เปิด LINE ร้าน แล้ววางใบสั่งซื้อ</a><small id="msg" role="status">กดสั่งซื้อ ออเดอร์จะส่งถึงร้าน ยังไม่รวมค่าจัดส่ง</small>
 <textarea id="out" rows="8" aria-label="ใบสั่งซื้อ" readonly hidden></textarea></section>
 </div>
 </div>
@@ -1367,12 +1367,17 @@ function payQr(){
  $("qr").src=v.toDataURL();$("amt").textContent="ยอดโอน "+baht(t);
 }
 function alertBox(m){const e=$("msg");e.textContent=m;e.style.color="#c0392b";e.style.fontWeight="600";e.style.fontSize="15px"}
-function draw(){$("toLine").hidden=true;
+function draw(){$("toLine").hidden=true;$("copy").disabled=false;
  const items=Object.entries(cart);$("out").hidden=true;
  $("cart").replaceChildren(...(items.length?items.map(([n,q])=>{const r=el("div",null,{className:"line"});
  const step=(t,d)=>el("button",t,{ariaLabel:(d>0?"เพิ่ม ":"ลด ")+n,onclick:()=>{cart[n]+=d;if(!cart[n])delete cart[n];draw()}});
  r.append(el("span",n),step("−",-1),el("span",q),step("+",1),el("span",baht(price(n)*q)));return r}):[el("small","ยังไม่มีสินค้า")]));
  $("total").textContent="รวม "+baht(total());payQr();
+}
+const SB="https://mgefypyqyeiiurictnmw.supabase.co",SBKEY="sb_publishable_oPFuBTnKp8MH3_DbQpwd5w_tclhkxar";
+async function sendOrder(o){
+ try{const r=await fetch(SB+"/rest/v1/orders",{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(o)});return r.ok}
+ catch(e){return false}
 }
 $("copy").onclick=async()=>{
  const n=$("name").value.trim(),t=$("tel").value.trim(),a=$("addr").value.trim();
@@ -1382,6 +1387,13 @@ $("copy").onclick=async()=>{
  if(!t)return warn("กรุณากรอกเบอร์โทร","tel");
  if(!a)return warn("กรุณากรอกที่อยู่จัดส่ง","addr");
  const text=["ใบสั่งซื้อ กระดกชา วาวี",...Object.entries(cart).map(([k,q])=>`- ${k} x${q} = ${baht(price(k)*q)}`),"รวม "+baht(total())+" (ยังไม่รวมค่าส่ง)","ชำระ: พร้อมเพย์ (แนบสลิป)",`ผู้รับ: ${n}`,`โทร: ${t}`,`ที่อยู่: ${a}`].join("\n");
+ const ref=Date.now().toString(36).slice(-6).toUpperCase();
+ $("copy").disabled=true;$("msg").style.color="";$("msg").textContent="กำลังส่งออเดอร์…";
+ if(await sendOrder({ref,name:n,tel:t,address:a,items:Object.entries(cart).map(([name,qty])=>({name,qty}))})){
+  $("toLine").hidden=false;$("toLine").textContent="ส่งสลิปทาง LINE";
+  alertBox(`ส่งออเดอร์แล้ว เลขที่ ${ref} กรุณาโอน ${baht(total())} แล้วส่งสลิปพร้อมเลขออเดอร์ทาง LINE`);$("msg").style.color="var(--accent)";return;
+ }
+ $("copy").disabled=false;$("toLine").textContent="เปิด LINE ร้าน แล้ววางใบสั่งซื้อ";
  try{await navigator.clipboard.writeText(text);$("toLine").hidden=false;$("msg").style.color="";$("msg").textContent="คัดลอกใบสั่งซื้อแล้ว ยังไม่ถึงร้านจนกว่าจะวางส่งใน LINE"}
  catch(e){$("out").value=text;$("out").hidden=false;$("out").select();$("toLine").hidden=false;$("msg").style.color="";$("msg").textContent="กดค้างเพื่อคัดลอกข้อความด้านล่าง"}
 };
