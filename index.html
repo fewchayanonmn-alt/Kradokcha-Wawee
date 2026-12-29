@@ -1366,19 +1366,24 @@ function payQr(){
  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))g.fillRect((c+4)*k,(r+4)*k,k,k);
  $("qr").src=v.toDataURL();$("amt").textContent="ยอดโอน "+baht(t);
 }
+function alertBox(m){const e=$("msg");e.textContent=m;e.style.color="#c0392b";e.style.fontWeight="600";e.style.fontSize="15px"}
 function draw(){$("toLine").hidden=true;
  const items=Object.entries(cart);$("out").hidden=true;
  $("cart").replaceChildren(...(items.length?items.map(([n,q])=>{const r=el("div",null,{className:"line"});
  const step=(t,d)=>el("button",t,{ariaLabel:(d>0?"เพิ่ม ":"ลด ")+n,onclick:()=>{cart[n]+=d;if(!cart[n])delete cart[n];draw()}});
  r.append(el("span",n),step("−",-1),el("span",q),step("+",1),el("span",baht(price(n)*q)));return r}):[el("small","ยังไม่มีสินค้า")]));
- $("total").textContent="รวม "+baht(total());$("copy").disabled=!items.length;payQr();
+ $("total").textContent="รวม "+baht(total());payQr();
 }
 $("copy").onclick=async()=>{
  const n=$("name").value.trim(),t=$("tel").value.trim(),a=$("addr").value.trim();
- if(!n||!t||!a)return $("msg").textContent="กรอกชื่อ เบอร์โทร และที่อยู่ก่อนครับ";
+ const warn=(m,id)=>{alertBox(m);if(id)$(id).focus()};
+ if(!Object.keys(cart).length)return warn("ยังไม่มีสินค้า กด “ใส่ตะกร้า” ก่อน");
+ if(!n)return warn("กรุณากรอกชื่อผู้รับ","name");
+ if(!t)return warn("กรุณากรอกเบอร์โทร","tel");
+ if(!a)return warn("กรุณากรอกที่อยู่จัดส่ง","addr");
  const text=["ใบสั่งซื้อ กระดกชา วาวี",...Object.entries(cart).map(([k,q])=>`- ${k} x${q} = ${baht(price(k)*q)}`),"รวม "+baht(total())+" (ยังไม่รวมค่าส่ง)","ชำระ: พร้อมเพย์ (แนบสลิป)",`ผู้รับ: ${n}`,`โทร: ${t}`,`ที่อยู่: ${a}`].join("\n");
- try{await navigator.clipboard.writeText(text);$("toLine").hidden=false;$("msg").textContent="คัดลอกใบสั่งซื้อแล้ว ยังไม่ถึงร้านจนกว่าจะวางส่งใน LINE"}
- catch(e){$("out").value=text;$("out").hidden=false;$("out").select();$("toLine").hidden=false;$("msg").textContent="กดค้างเพื่อคัดลอกข้อความด้านล่าง"}
+ try{await navigator.clipboard.writeText(text);$("toLine").hidden=false;$("msg").style.color="";$("msg").textContent="คัดลอกใบสั่งซื้อแล้ว ยังไม่ถึงร้านจนกว่าจะวางส่งใน LINE"}
+ catch(e){$("out").value=text;$("out").hidden=false;$("out").select();$("toLine").hidden=false;$("msg").style.color="";$("msg").textContent="กดค้างเพื่อคัดลอกข้อความด้านล่าง"}
 };
 shelf();draw();
 function tab(id){for(const[b,v]of[["tShop","shop"],["tHist","hist"],["tContact","contact"]]){$(v).hidden=v!==id;$(b).className=v===id?"on":""}}
