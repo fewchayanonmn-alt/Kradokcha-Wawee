@@ -41,7 +41,13 @@ small{color:var(--muted)}.in{color:var(--in)}.out{color:var(--out)}
 <div id="list" class="card"></div>
 <div class="card"><button id="csv">ส่งออกตาราง (เปิดใน Excel)</button><button id="backup">สำรองข้อมูล</button>
 <label>กู้คืนจากไฟล์สำรอง<input id="restore" type="file" accept=".json,application/json"></label>
-<small>ข้อมูลเก็บในเครื่องนี้เท่านั้น ควรสำรองข้อมูลเป็นประจำ</small></div>
+<small id="where">ข้อมูลเก็บในเครื่องนี้เท่านั้น ควรสำรองข้อมูลเป็นประจำ</small></div>
+<form id="login" class="card"><b>ซิงค์ออนไลน์ (ใช้ร่วมกัน 2 คน)</b>
+<label>อีเมล<input id="email" type="email" autocomplete="username" required></label>
+<label>รหัสผ่าน<input id="pass" type="password" autocomplete="current-password" required></label>
+<button class="main">เข้าสู่ระบบ</button><small id="loginMsg" role="status"></small></form>
+<div id="cloud" class="card" hidden><small id="sync" role="status"></small>
+<button id="upload" hidden></button><button id="logout">ออกจากระบบ</button></div>
 </main>
 <script>
 const $=i=>document.getElementById(i),KEY="juice-ledger";
@@ -73,17 +79,17 @@ function draw(){
  const sums=new Map(OUT.map(c=>[c,0]));for(const x of m)if(x.kind==="out")sums.set(x.cat,(sums.get(x.cat)||0)+x.amount);
  $("by").replaceChildren(el("b","รายจ่ายเดือนนี้ แยกตามหมวด"),...[...sums].map(([c,v])=>{const d=el("div",null,"item");d.append(el("div",c),el("b",baht(v),v?"out":""));return d}));
  $("list").replaceChildren(...(m.length?m.map(x=>{const d=el("div",null,"item"),t=el("div"),b=el("button","ลบ");
-  t.append(el("b",(x.kind==="in"?"+":"−")+baht(x.amount),x.kind),el("div",[x.kind==="in"&&x.qty?x.qty+" ขวด":x.cat,x.note].filter(Boolean).join(" · ")),el("small",x.date));
-  b.type="button";b.onclick=()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="ยืนยันลบ";return}if(save(rows.filter(y=>y.id!==x.id)))draw()};
+  t.append(el("b",(x.kind==="in"?"+":"−")+baht(x.amount),x.kind),el("div",[x.kind==="in"&&x.qty?x.qty+" ขวด":x.cat,x.note].filter(Boolean).join(" · ")),el("small",x.date+(x.by?" · "+x.by.split("@")[0]:"")));
+  b.type="button";b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="ยืนยันลบ";return}b.disabled=true;if(await del(x.id))draw();b.disabled=false};
   d.append(t,b);return d}):[el("small","เดือนนี้ยังไม่มีรายการ")]));
 }
 function download(name,text,type){const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 $("kIn").onclick=()=>setKind("in");$("kOut").onclick=()=>setKind("out");$("cat").oninput=mark;
-$("f").onsubmit=e=>{e.preventDefault();
+$("f").onsubmit=async e=>{e.preventDefault();
  const x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,date:$("date").value,amount:Number($("amount").value),cat:kind==="out"?$("cat").value.trim():"",note:$("note").value.trim()};
  if(kind==="in"&&$("qty").value)x.qty=Number($("qty").value);
  if(!valid(x)||kind==="out"&&!x.cat){$("msg").textContent="กรอกข้อมูลให้ครบ";return}
- load();if(!save([...rows,x]))return;
+ const btn=$("f").querySelector(".main");btn.disabled=true;const ok=await add([x]);btn.disabled=false;if(!ok)return;
  $("month").value=x.date.slice(0,7);$("amount").value=$("qty").value=$("cat").value=$("note").value="";mark();$("msg").textContent="บันทึกแล้ว "+baht(x.amount);draw();
 };
 $("month").onchange=draw;
@@ -91,12 +97,71 @@ $("csv").onclick=()=>{const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;retu
  download(`juice-${$("month").value}.csv`,"\ufeff"+[["วันที่","ประเภท","หมวด","จำนวนขวด","หมายเหตุ","จำนวนเงิน"],...inMonth().map(x=>[x.date,x.kind==="in"?"รายรับ":"รายจ่าย",x.cat,x.qty||"",x.note,x.amount])].map(r=>r.map(q).join(",")).join("\r\n"),"text/csv;charset=utf-8")};
 $("backup").onclick=()=>download(`juice-backup-${today()}.json`,JSON.stringify(rows),"application/json");
 $("restore").onchange=async()=>{const f=$("restore").files[0];if(!f)return;
- try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d.every(valid))throw 0;load();
-  const ids=new Set(rows.map(x=>x.id)),add=d.filter(x=>!ids.has(x.id));
-  if(save([...rows,...add])){draw();$("msg").textContent=`กู้คืนแล้ว เพิ่ม ${add.length} รายการ`}}
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d.every(valid))throw 0;
+  if(await add(d)){draw();$("msg").textContent="กู้คืนแล้ว"}}
  catch(e){$("msg").textContent="ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอป"}
  $("restore").value="";};
-load();setKind("in");$("date").value=today();$("month").value=today().slice(0,7);draw();
+const URL0="https://mgefypyqyeiiurictnmw.supabase.co",APIKEY="sb_publishable_oPFuBTnKp8MH3_DbQpwd5w_tclhkxar",RT="juice-rt",CACHE="juice-cloud";
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+let token="",cloud=!!store.get(RT),session=0;
+function localRows(){try{const r=JSON.parse(store.get(KEY)||"[]");return Array.isArray(r)?r.filter(valid):[]}catch(e){return[]}}
+async function auth(type,body){
+ const r=await fetch(URL0+"/auth/v1/token?grant_type="+type,{method:"POST",headers:{apikey:APIKEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ if(!r.ok)throw Object.assign(new Error("auth"),{status:r.status});
+ const d=await r.json();token=d.access_token;store.set(RT,d.refresh_token);
+}
+async function api(path,opt={},retry=true){
+ if(!token)await auth("refresh_token",{refresh_token:store.get(RT)});
+ const r=await fetch(URL0+"/rest/v1/"+path,{...opt,headers:{apikey:APIKEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...opt.headers}});
+ if(r.status===401&&retry){token="";return api(path,opt,false)}
+ if(!r.ok)throw new Error(r.status);
+ const t=await r.text();return t?JSON.parse(t):null;
+}
+function view(){
+ $("login").hidden=cloud;$("cloud").hidden=!cloud;
+ $("where").textContent=cloud?"ข้อมูลซิงค์ออนไลน์ ใช้ร่วมกันได้":"ข้อมูลเก็บในเครื่องนี้เท่านั้น ควรสำรองข้อมูลเป็นประจำ";
+ const n=cloud?localRows().length:0;$("upload").hidden=!n;$("upload").textContent=`ย้าย ${n} รายการในเครื่องนี้ขึ้นออนไลน์`;
+}
+function out(msg){session++;cloud=false;token="";store.set(RT,null);store.set(CACHE,null);load();view();draw();$("loginMsg").textContent=msg||""}
+async function refresh(){
+ if(!cloud)return;const n=session;
+ try{
+  const all=[];
+  for(let from=0;;from+=1000){const p=await api(`juice_ledger?select=*&order=id&limit=1000&offset=${from}`);all.push(...p);if(p.length<1000)break}
+  if(n!==session)return;
+  rows=all.map(x=>({id:x.id,date:x.on_date,kind:x.kind,amount:Number(x.amount),cat:x.cat,note:x.note,by:x.by_email,...(x.qty?{qty:x.qty}:{})})).filter(valid);
+  broken=false;store.set(CACHE,JSON.stringify(rows));$("sync").textContent="ซิงค์แล้ว "+new Date().toLocaleTimeString("th-TH");
+  if(!$("list").querySelector("[data-sure]"))draw();
+ }catch(e){if(n!==session)return;
+  if(e.status===400||e.status===401)return out("กรุณาเข้าสู่ระบบใหม่");
+  $("sync").textContent="ซิงค์ไม่ได้ ตรวจอินเทอร์เน็ต (ตัวเลขอาจไม่ล่าสุด)"}
+}
+async function add(list){
+ if(!cloud){load();const ids=new Set(rows.map(x=>x.id));return save([...rows,...list.filter(x=>!ids.has(x.id))])}
+ try{await api("juice_ledger?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
+   body:JSON.stringify(list.map(x=>({id:x.id,on_date:x.date,kind:x.kind,amount:x.amount,qty:x.qty||null,cat:x.cat,note:x.note})))});
+  const ids=new Set(rows.map(x=>x.id));rows=[...rows,...list.filter(x=>!ids.has(x.id))];refresh();return true}
+ catch(e){$("msg").textContent="บันทึกไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่";return false}
+}
+async function del(id){
+ if(!cloud){load();return save(rows.filter(y=>y.id!==id))}
+ try{await api("juice_ledger?id=eq."+encodeURIComponent(id),{method:"DELETE"});rows=rows.filter(y=>y.id!==id);return true}
+ catch(e){$("msg").textContent="ลบไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่";return false}
+}
+$("login").onsubmit=async e=>{e.preventDefault();$("loginMsg").textContent="กำลังเข้าสู่ระบบ";
+ try{await auth("password",{email:$("email").value,password:$("pass").value});
+  if(await api("rpc/is_juice",{method:"POST",body:"{}"})!==true){token="";store.set(RT,null);$("loginMsg").textContent="บัญชีนี้ยังไม่ได้รับสิทธิ์ ตรวจอีเมลในคำสั่ง SQL";return}
+  session++;cloud=true;rows=[];$("pass").value="";$("loginMsg").textContent="";view();draw();await refresh();
+ }catch(x){token="";store.set(RT,null);$("loginMsg").textContent=x.status===400?"อีเมลหรือรหัสผ่านไม่ถูกต้อง":"เข้าไม่ได้ ตรวจอินเทอร์เน็ต และตรวจว่ารันคำสั่งตั้งค่าแล้ว"}
+};
+$("logout").onclick=()=>out();
+$("upload").onclick=async()=>{const l=localRows();$("upload").disabled=true;
+ if(await add(l)){store.set(KEY+"-uploaded",store.get(KEY));store.set(KEY,null);view();draw();$("msg").textContent=`ย้ายขึ้นออนไลน์แล้ว ${l.length} รายการ`}
+ $("upload").disabled=false};
+if(cloud){try{rows=JSON.parse(store.get(CACHE)||"[]").filter(valid)}catch(e){rows=[]}}else load();
+view();setKind("in");$("date").value=today();$("month").value=today().slice(0,7);draw();refresh();
+setInterval(()=>{if(!document.hidden)refresh()},15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 // อัปเดตแอปเองเมื่อมีเวอร์ชันใหม่
 if(location.protocol.startsWith("http"))fetch(location.pathname,{method:"HEAD",cache:"no-store"}).then(r=>{const n=Date.parse(r.headers.get("last-modified")),o=Date.parse(document.lastModified);
  if(n-o>60000&&!sessionStorage.getItem("u"+n)){sessionStorage.setItem("u"+n,1);location.replace(location.pathname+"?v="+n)}}).catch(()=>{});
