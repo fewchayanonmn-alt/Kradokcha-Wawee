@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>บัญชีและสั่งของ</title>
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="logo-180.png">
+<link rel="icon" href="logo-180.png">
+<link rel="manifest" href="money.webmanifest">
+<style>
+:root{--bg:#eef3ea;--surface:#fbfdf9;--fg:#1c2b1f;--muted:#5b6b5d;--line:#d2dccd;--accent:#2e6b3a;--on:#fff;--hot:#a63a24}
+@media(prefers-color-scheme:dark){:root{--bg:#101710;--surface:#19231a;--fg:#e7efe4;--muted:#9aab9b;--line:#2d3b2e;--accent:#9fd08c;--on:#10210f;--hot:#f0917a;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+main{max-width:640px;margin:auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:22px;margin:0}
+button,input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px}
+button{cursor:pointer}button.main,button.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+form,.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.card.new{border:2px solid var(--hot)}
+#banner{background:var(--hot);color:#fff;border:0;font-weight:700}
+small{color:var(--muted)}
+select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
+label{display:flex;flex-direction:column;font-size:14px}input,select{min-width:0}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.sum .card{padding:8px}
+</style>
+<main>
+<h1>บัญชีรายรับรายจ่าย และสั่งของ</h1>
+<small id="msg" role="status"></small>
+<form id="login" hidden>
+<input id="email" type="email" placeholder="อีเมลแอดมิน" autocomplete="username" required>
+<input id="pass" type="password" placeholder="รหัสผ่าน" autocomplete="current-password" required>
+<button class="main">เข้าสู่ระบบ</button>
+</form>
+<section id="app" hidden style="display:flex;flex-direction:column;gap:12px">
+<div class="row"><button id="tMoney" class="on">รายรับรายจ่าย</button><button id="tBuy">สั่งของ</button><button id="out">ออกจากระบบ</button></div>
+<div id="money" style="display:flex;flex-direction:column;gap:12px">
+<label>เดือน<input id="month" type="month"></label>
+<div class="sum"><div class="card"><small>รายรับ</small><b id="in">-</b></div><div class="card"><small>รายจ่าย</small><b id="exp">-</b></div><div class="card"><small>คงเหลือ</small><b id="net">-</b></div></div>
+<form id="addMoney">
+<label>ประเภท<select name="kind"><option value="in">รายรับ</option><option value="out">รายจ่าย</option></select></label>
+<label>วันที่<input name="on_date" type="date" required></label>
+<label>หมวด<input name="category" list="cats" maxlength="60" required></label>
+<datalist id="cats"><option value="ขายสินค้า"><option value="วัตถุดิบ"><option value="บรรจุภัณฑ์"><option value="ค่าส่ง"><option value="ค่าจ้าง"><option value="ค่าเช่าและน้ำไฟ"><option value="อื่นๆ"></datalist>
+<label>จำนวนเงิน (บาท)<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+<label>หมายเหตุ<input name="note" maxlength="300"></label>
+<button class="main">บันทึก</button></form>
+<button id="csv">ส่งออกไฟล์เดือนนี้</button>
+<div id="ledger" style="display:flex;flex-direction:column;gap:8px"></div>
+</div>
+<div id="buy" hidden style="display:flex;flex-direction:column;gap:12px">
+<form id="addBuy">
+<label>วันที่สั่ง<input name="bought_on" type="date" required></label>
+<label>รายการ<input name="item" maxlength="200" required></label>
+<label>จำนวน<input name="qty" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+<label>หน่วย<input name="unit" maxlength="30" placeholder="กก. / กล่อง / ซอง"></label>
+<label>ผู้ขาย<input name="supplier" maxlength="200"></label>
+<label>ราคารวม (บาท)<input name="cost" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+<button class="main">บันทึกการสั่ง</button></form>
+<div id="purchases" style="display:flex;flex-direction:column;gap:8px"></div>
+</div>
+</section>
+</main>
+<script>
+const URL_="https://mgefypyqyeiiurictnmw.supabase.co",KEY="sb_publishable_oPFuBTnKp8MH3_DbQpwd5w_tclhkxar";
+const $=id=>document.getElementById(id);
+const el=(t,text,p)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;Object.assign(e,p);return e};
+let token="";
+const say=t=>$("msg").textContent=t;
+const store={get:()=>{try{return localStorage.getItem("kc-money-rt")}catch(e){return null}},set:v=>{try{v?localStorage.setItem("kc-money-rt",v):localStorage.removeItem("kc-money-rt")}catch(e){}}};
+let refreshToken=store.get();
+
+async function auth(type,body){
+ const r=await fetch(URL_+"/auth/v1/token?grant_type="+type,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ if(!r.ok){const e=new Error("auth");e.status=r.status;throw e}
+ const j=await r.json();token=j.access_token;refreshToken=j.refresh_token;store.set(refreshToken);
+}
+async function api(path,opt={},retry=true){
+ const r=await fetch(URL_+"/rest/v1/"+path,{...opt,cache:"no-store",headers:{apikey:KEY,Authorization:"Bearer "+token,"Content-Type":"application/json",...opt.headers}});
+ if(r.status===401&&retry){await auth("refresh_token",{refresh_token:refreshToken});return api(path,opt,false)}
+ if(!r.ok)throw new Error(r.status);
+ return r.status===204?null:r.json();
+}
+
+const baht=n=>"฿"+Number(n).toLocaleString("th-TH",{maximumFractionDigits:2});
+const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Bangkok"});
+let rows=[],buys=[],loaded="";
+const fail=()=>say("ทำรายการไม่สำเร็จ ตรวจอินเทอร์เน็ต และตรวจว่ารันคำสั่งตั้งฐานข้อมูลบัญชีแล้ว");
+const send=(path,method,data)=>api(path,{method,headers:{Prefer:"return=representation"},body:data&&JSON.stringify(data)});
+async function load(){
+ const m=$("month").value||today().slice(0,7);$("month").value=m;
+ const [y,mm]=m.split("-").map(Number),next=mm===12?`${y+1}-01`:`${y}-${String(mm+1).padStart(2,"0")}`;
+ try{
+  const r=await api(`ledger?select=*&on_date=gte.${m}-01&on_date=lt.${next}-01&order=on_date.desc,id.desc&limit=1000`);
+  const b=await api("purchases?select=*&order=bought_on.desc,id.desc&limit=200");
+  if($("month").value!==m)return;
+  rows=r;buys=b;loaded=m;say(r.length===1000?"เดือนนี้มีเกิน 1,000 รายการ ยอดรวมยังไม่ครบ":"");draw();
+ }catch(e){fail()}
+}
+function remove(table,id){
+ const b=el("button","ลบ");b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="กดอีกครั้งเพื่อลบ";return}
+  try{await send(table+"?id=eq."+id,"DELETE");await load()}catch(e){fail()}};return b;
+}
+function draw(){
+ const sum=k=>rows.filter(x=>x.kind===k).reduce((a,x)=>a+Number(x.amount),0);
+ $("in").textContent=baht(sum("in"));$("exp").textContent=baht(sum("out"));$("net").textContent=baht(sum("in")-sum("out"));
+ $("ledger").replaceChildren(...(rows.length?rows.map(x=>{const c=el("div",null,{className:"card"});
+  c.append(el("b",(x.kind==="in"?"รับ +":"จ่าย −")+baht(x.amount)),el("div",x.category+(x.note?" · "+x.note:"")),el("small",x.on_date),remove("ledger",x.id));return c}):[el("small","เดือนนี้ยังไม่มีรายการ")]));
+ const names={ordered:"รอรับของ",received:"รับของแล้ว",cancelled:"ยกเลิก"};
+ $("purchases").replaceChildren(...(buys.length?buys.map(x=>{const c=el("div",null,{className:"card"+(x.status==="ordered"?" new":"")}),r=el("div",null,{className:"row"});
+  c.append(el("b",`${x.item} x${x.qty} ${x.unit}`),el("div",`${baht(x.cost)}${x.supplier?" · "+x.supplier:""}`),el("small",`${x.bought_on} · ${names[x.status]}`));
+  if(x.status==="ordered")for(const[t,v,cl]of[["ได้รับของแล้ว","received","main"],["ยกเลิก","cancelled",""]])r.append(el("button",t,{className:cl,onclick:async e=>{e.target.disabled=true;try{await send("purchases?id=eq."+x.id+"&status=eq.ordered","PATCH",{status:v});await load()}catch(err){e.target.disabled=false;fail()}}}));
+  r.append(remove("purchases",x.id));c.append(r);return c}):[el("small","ยังไม่มีรายการสั่งของ")]));
+}
+function bind(form,table,nums){
+ form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector("button");b.disabled=true;
+  const v=Object.fromEntries(new FormData(form));nums.forEach(k=>v[k]=Number(v[k]));
+  try{await send(table,"POST",v);form.reset();dates();await load();say("บันทึกแล้ว")}catch(x){fail()}
+  b.disabled=false};
+}
+function dates(){$("addMoney").on_date.value=today();$("addBuy").bought_on.value=today()}
+$("csv").onclick=()=>{
+ const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+ const data="\ufeff"+[["วันที่","ประเภท","หมวด","หมายเหตุ","จำนวนเงิน"],...rows.map(x=>[x.on_date,x.kind==="in"?"รายรับ":"รายจ่าย",x.category,x.note,x.amount])].map(r=>r.map(q).join(",")).join("\r\n");
+ const a=el("a",null,{href:window.URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"})),download:`money-${loaded}.csv`});document.body.append(a);a.click();a.remove();
+};
+function tab(buy){$("buy").hidden=!buy;$("money").hidden=buy;$("tBuy").className=buy?"on":"";$("tMoney").className=buy?"":"on"}
+// section ที่กำหนด display ไว้ ต้องซ่อนด้วย hidden
+function show(on){$("login").hidden=on;$("app").hidden=!on}
+async function start(){
+ if(await api("rpc/is_admin",{method:"POST",body:"{}"})!==true){logout();return say("บัญชีนี้ไม่ใช่แอดมิน")}
+ show(true);dates();await load();
+}
+function logout(){token="";refreshToken=null;store.set(null);rows=[];buys=[];$("ledger").replaceChildren();$("purchases").replaceChildren();show(false)}
+$("login").onsubmit=async e=>{e.preventDefault();say("กำลังเข้าสู่ระบบ…");
+ try{await auth("password",{email:$("email").value.trim(),password:$("pass").value});$("pass").value="";await start()}
+ catch(x){say(x.status===400?"อีเมลหรือรหัสผ่านไม่ถูกต้อง":"เข้าสู่ระบบไม่สำเร็จ ตรวจว่าตั้งฐานข้อมูลครบแล้ว")}};
+$("out").onclick=()=>{logout();say("")};
+$("month").onchange=load;$("tMoney").onclick=()=>tab(false);$("tBuy").onclick=()=>tab(true);
+bind($("addMoney"),"ledger",["amount"]);bind($("addBuy"),"purchases",["qty","cost"]);
+(async()=>{
+ if(!refreshToken)return show(false);
+ try{await auth("refresh_token",{refresh_token:refreshToken});await start()}
+ catch(e){show(false);say("กรุณาเข้าสู่ระบบใหม่")}
+})();
+</script>
